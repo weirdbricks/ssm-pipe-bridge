@@ -10,7 +10,7 @@ if ! git diff --cached --name-only --diff-filter=ACMR | grep -qE '\.cr$|(^|/)sha
   exit 0
 fi
 AMEBA=lib/ameba/bin/ameba
-ENTRIES=(src/ssm_pipe_bridge.cr src/cli.cr spec/all_spec.cr)
+ENTRIES=(src/ssm-pipe-bridge.cr src/ssm_pipe_bridge.cr src/cli.cr spec/all_spec.cr)
 fail=0
 if ! out=$(crystal tool format --check src spec 2>&1); then
   echo "$out" | tail -40
