@@ -48,6 +48,7 @@ krikri, by tag.
 shards install                        # once per clone
 make -C lib/ameba                     # builds lib/ameba/bin/ameba, once
 crystal run spec/all_spec.cr          # the suite (minitest fork)
+shards build                          # bin/ssm-pipe-bridge, the target binary
 crystal run spec/all_spec.cr -- --seed 42
 lib/ameba/bin/ameba --no-color        # must be fully clean
 crystal tool format --check src spec
@@ -66,7 +67,7 @@ network. A test that needs a real SSM session does not belong here.
 `git config core.hooksPath .githooks` enables the pre-commit hook: a
 `crystal tool format --check src spec` that reports no drift, ameba over the
 whole repo, and a warning-free `crystal build --no-codegen` of
-`src/ssm_pipe_bridge.cr` and `spec/all_spec.cr`. No exclusions, no inline
+`src/ssm_pipe_bridge.cr`, `src/cli.cr` and `spec/all_spec.cr`. No exclusions, no inline
 `# ameba:disable`, deprecations included.
 
 ## Divergences from krikri's copy

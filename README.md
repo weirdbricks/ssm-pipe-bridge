@@ -41,11 +41,20 @@ stream is cut into pushes.
 
 ## Usage
 
+As a library:
+
 ```crystal
 require "ssm-pipe-bridge"
 
 status = SsmPipeBridge.run(["rsync", "--server", "--sender", ".", "/srv/src/"],
   input, output)
+```
+
+As the binary a session runs, which is what a transport uploads to the target:
+
+```sh
+shards build                       # bin/ssm-pipe-bridge
+bin/ssm-pipe-bridge rsync --server --sender . /srv/src/
 ```
 
 `run` takes the argv to spawn and the two streams to pump, so a spec needs no
@@ -72,6 +81,7 @@ start marker.
 shards install                        # once per clone
 make -C lib/ameba                     # builds lib/ameba/bin/ameba, once
 crystal run spec/all_spec.cr          # the suite (minitest fork, not std Spec)
+shards build                          # bin/ssm-pipe-bridge
 lib/ameba/bin/ameba --no-color        # lint: must be fully clean
 crystal tool format --check src spec  # format gate
 ```
