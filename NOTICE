@@ -1,0 +1,12 @@
+ssm-pipe-bridge
+
+The bridge and its framing were written for krikri-playbook
+(github.com/weirdbricks/krikri) while that project was licensed
+GPL-3.0-or-later, and every commit to those two files is ours. They are
+relicensed here under ISC so that both consumers can share one implementation;
+krikri keeps its own copy until it switches to this shard, and its copy stays
+GPL-3.0-or-later as that repository's LICENSE requires.
+
+No upstream third-party code is carried. The shard depends on the Crystal
+standard library only; its development dependencies (minitest, ameba) keep
+their own licenses.

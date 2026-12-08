@@ -1,0 +1,23 @@
+name: ssm-pipe-bridge
+version: 0.1.0
+
+description: |
+  The target-side half of a byte pipe over an AWS SSM session: spawns a
+  command with real pipes and pumps both directions, framing the output so
+  the agent's terminal layer cannot truncate it. Self-contained, so krikri
+  and the rsync transport can share one implementation.
+
+authors:
+  - Weirdbricks Contributors
+
+crystal: ">= 1.20.0"
+
+license: ISC
+
+development_dependencies:
+  ameba:
+    github: crystal-ameba/ameba
+    version: "1.7.0"
+  minitest:
+    github: weirdbricks/minitest.cr
+    tag: v1.8.2-weirdbricks.1
