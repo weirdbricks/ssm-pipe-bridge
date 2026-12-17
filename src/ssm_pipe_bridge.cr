@@ -14,5 +14,5 @@ require "./ssm_pipe_bridge/bridge"
 # It is one small shard rather than part of a consumer because two of them need
 # it: krikri's bridge plugin and the rsync transport for SSM.
 module SsmPipeBridge
-  VERSION = "0.1.0"
+  VERSION = "0.1.3"
 end
