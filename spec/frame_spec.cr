@@ -102,4 +102,42 @@ class FrameTest < Minitest::Test
       SsmPipeFrame.encode(Bytes.new(SsmPipeFrame::MAX_PAYLOAD + 1))
     end
   end
+
+  # A single push can carry many frames; the decoder has to drain them in
+  # order without losing or reordering the buffered remainder.
+  def test_many_frames_in_one_push_decode_in_order_and_round_trip
+    payloads = Array.new(300) do |index|
+      Bytes.new(index % 17 + 1) { |offset| ((index + offset) % 251).to_u8 }
+    end
+    stream = IO::Memory.new
+    payloads.each { |payload| stream.write(SsmPipeFrame.encode(payload)) }
+
+    decoder = SsmPipeFrame::Decoder.new
+    decoder.push(stream.to_slice)
+    collected = [] of Bytes
+    while payload = decoder.next_payload
+      collected << payload
+    end
+
+    assert_equal 300, collected.size
+    assert_equal payloads, collected
+    assert_nil decoder.next_payload
+  end
+
+  # A payload returned by next_payload must not alias the decoder's buffer:
+  # pushing further bytes rewrites that buffer and would corrupt a payload the
+  # caller still holds.
+  def test_a_payload_stays_intact_after_more_bytes_are_pushed
+    first = Bytes.new(64, 0x11_u8)
+    second = Bytes.new(512, 0x22_u8)
+    decoder = SsmPipeFrame::Decoder.new
+    decoder.push(SsmPipeFrame.encode(first))
+    payload = decoder.next_payload
+    assert_equal first, payload
+
+    decoder.push(SsmPipeFrame.encode(second))
+    assert_equal first, payload
+    assert_equal second, decoder.next_payload
+    assert_equal first, payload
+  end
 end

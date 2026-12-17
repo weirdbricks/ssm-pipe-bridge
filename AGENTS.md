@@ -31,15 +31,21 @@ krikri, by tag.
   holds.
 - **The child's stderr never shares the protocol stream.** It goes to the file
   named by `SSM_PIPE_STDERR` (falling back to the legacy
-  `KRIKRI_SSM_PIPE_STDERR`), created `0600`; otherwise to the null device.
-  Losing it entirely is the price of not corrupting the stream, and the
-  protocol's own errors reach the client either way.
+  `KRIKRI_SSM_PIPE_STDERR`), created `0600`; otherwise to the null device. A
+  file that cannot be opened (missing or unwritable directory) falls back to
+  the null device rather than taking the run down. Losing it entirely is the
+  price of not corrupting the stream, and the protocol's own errors reach the
+  client either way.
 - **A length from the wire is bounded before it allocates.** The decoder refuses
   a frame beyond `MAX_PAYLOAD`; the input pump closes the child instead of
   allocating a full `UInt32` of payload that may never arrive.
 - **Statuses are ssh's.** The child's exit status is the result; a signaled
   child reports `128 + signal`; a missing program is 127, an unexecutable one
   126, and no argv at all is 64.
+- **A dead session cannot hang the bridge.** When writing to the session
+  fails, the child is killed and reaped before `run` returns (`128 + SIGKILL`):
+  the session is gone, so its status cannot be delivered anyway, and waiting
+  on a child blocked writing to the dead pipe would hang the runner.
 - **No `# ameba:disable`, no exclusions.** The hook enforces this.
 
 ## Commands
@@ -60,7 +66,9 @@ them from an `at_exit` hook, so a new spec file has to be required from
 `spec/all_spec.cr`.
 
 The suite spawns `/bin/sh` as the worker, so it needs no pty, no agent and no
-network. A test that needs a real SSM session does not belong here.
+network, and it builds `src/cli.cr` once per run to exercise the shipped
+binary as a subprocess. A test that needs a real SSM session does not belong
+here.
 
 ## Gates
 
@@ -79,6 +87,9 @@ whole repo, and a warning-free `crystal build --no-codegen` of
   read because krikri's runner script exports it.
 - Two `return nil if ...` became `return if ...`, and the files are formatted
   by this repo's gate; the behaviour is identical.
+- This shard has since gained fixes krikri's copy does not have: a
+  linear-time decoder, a reused frame buffer in the output pump, the
+  stderr-file fallback, and kill-and-reap teardown when the session dies.
 
 When krikri switches, the runner script has to export `SSM_PIPE_STDERR` (or keep
 working through the legacy fallback, which is why it is still read).

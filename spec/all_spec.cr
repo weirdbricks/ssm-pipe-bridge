@@ -5,3 +5,4 @@
 require "./spec_helper"
 require "./frame_spec"
 require "./bridge_spec"
+require "./cli_spec"

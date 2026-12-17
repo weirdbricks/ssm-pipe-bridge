@@ -178,4 +178,118 @@ class BridgeTest < Minitest::Test
       assert decoded.all? { |text| text.each_char.all? { |char| char == 'a' } }
     end
   end
+
+  # A wire length is bounded before it allocates: a corrupt header must not
+  # make the bridge reserve a full UInt32 of payload, and closing the child's
+  # stdin lets a worker that waits for end of input exit promptly.
+  def test_an_input_length_beyond_the_maximum_is_refused_without_allocating
+    with_stderr_file do |_|
+      input = IO::Memory.new
+      input.write(Bytes[0xff_u8, 0xff_u8, 0xff_u8, 0xff_u8])
+      input.rewind
+      output = IO::Memory.new
+      status = SsmPipeBridge.run(["/bin/sh", "-c", "cat"], input, output)
+
+      assert_equal 0, status
+      assert_empty decode(output)
+    end
+  end
+
+  # A partial input frame at end of stream is still an end of input: the
+  # child's stdin closes and the run returns its status instead of blocking on
+  # a payload that will never arrive.
+  def test_a_partial_input_frame_at_end_of_stream_closes_stdin
+    with_stderr_file do |_|
+      input = IO::Memory.new
+      header = Bytes.new(4)
+      IO::ByteFormat::BigEndian.encode(8_u32, header)
+      input.write(header)
+      input.write(Bytes[0x61_u8, 0x62_u8, 0x63_u8])
+      input.rewind
+      output = IO::Memory.new
+      status = SsmPipeBridge.run(["/bin/sh", "-c", "cat"], input, output)
+
+      assert_equal 0, status
+      assert_empty decode(output)
+    end
+  end
+
+  # An unexecutable file is a different failure from a missing program: ssh
+  # reports 126, and the stderr file names the file that could not be run.
+  def test_a_program_that_is_not_executable_reports_126_and_is_named
+    path = File.join(Dir.tempdir, "ssm-pipe-bridge-not-executable-#{Random::Secure.hex(6)}")
+    File.write(path, "#!/bin/sh\nexit 0\n")
+    File.chmod(path, 0o644)
+    begin
+      with_stderr_file do |stderr_path|
+        status = SsmPipeBridge.run([path], IO::Memory.new, IO::Memory.new)
+
+        assert_equal 126, status
+        assert_includes File.read(stderr_path), path
+      end
+    ensure
+      File.delete(path) if File.exists?(path)
+    end
+  end
+
+  # The stderr file can hold remote errors with file names in them, so it is
+  # created owner read/write only, with no group or other bits.
+  def test_the_stderr_file_is_created_0600
+    with_stderr_file do |path|
+      status = SsmPipeBridge.run(
+        ["/bin/sh", "-c", "true"], framed([] of String), IO::Memory.new)
+
+      assert_equal 0, status
+      mode = File.info(path).permissions
+      assert_equal 0o600, mode.value.to_i
+    end
+  end
+
+  # Losing stderr diagnostics is the price of not corrupting the stream, so an
+  # unopenable stderr file must not take the run down with it.
+  def test_a_run_still_works_when_the_stderr_file_cannot_be_opened
+    missing_dir = File.join(Dir.tempdir, "ssm-pipe-bridge-missing-#{Random::Secure.hex(6)}")
+    path = File.join(missing_dir, "stderr")
+    previous = ENV["SSM_PIPE_STDERR"]?
+    legacy = ENV["KRIKRI_SSM_PIPE_STDERR"]?
+    ENV["SSM_PIPE_STDERR"] = path
+    ENV.delete("KRIKRI_SSM_PIPE_STDERR")
+    begin
+      output = IO::Memory.new
+      status = SsmPipeBridge.run(
+        ["/bin/sh", "-c", "echo data"], framed([] of String), output)
+
+      assert_equal 0, status
+      assert_equal ["data\n"], decode(output)
+    ensure
+      ENV.delete("SSM_PIPE_STDERR")
+      ENV["SSM_PIPE_STDERR"] = previous if previous
+      ENV["KRIKRI_SSM_PIPE_STDERR"] = legacy if legacy
+    end
+  end
+
+  # A session that goes away surfaces as IO::Error in the output pump: the
+  # child must be SIGKILLed and reaped, so the run returns 128 + 9 promptly
+  # instead of hanging on a child that outlives the session.
+  def test_an_io_error_on_the_output_pump_kills_the_child_and_returns_137
+    with_stderr_file do |_|
+      status = SsmPipeBridge.run(
+        ["/bin/sh", "-c", "echo data; exec sleep 30"],
+        framed([] of String), SessionGoneOutput.new)
+
+      assert_equal 128 + 9, status
+    end
+  end
+end
+
+# An output stream whose write always fails, standing in for a session that
+# has gone away while the child is still running.
+class SessionGoneOutput < IO
+  def read(slice : Bytes) : Int32
+    raise IO::Error.new("session gone")
+  end
+
+  def write(slice : Bytes) : Nil
+    raise IO::Error.new("session gone")
+  end
 end
